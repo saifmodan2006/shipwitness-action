@@ -1,0 +1,43 @@
+name: Independent Action smoke
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verification:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Create a disposable consumer
+        shell: bash
+        run: |
+          mkdir -p 'consumer project'
+          printf '%s\n' '{"name":"action-consumer","private":true}' > 'consumer project/package.json'
+          printf '%s\n' '{"mandatory":["secrets"]}' > 'consumer project/shipwitness.json'
+      - uses: ./
+        id: success
+        with:
+          working-directory: consumer project
+      - shell: bash
+        env:
+          SW_RESULT: ${{ steps.success.outputs.status }}
+        run: test "$SW_RESULT" = passed
+      - name: Introduce a synthetic credential signature
+        shell: bash
+        run: printf '%s%s\n' ghp_ 'syntheticfixtureabcd1234567890' > 'consumer project/synthetic.txt'
+      - uses: ./
+        id: broken
+        with:
+          working-directory: consumer project
+          continue-on-verification-failure: "true"
+      - shell: bash
+        env:
+          SW_RESULT: ${{ steps.broken.outputs.status }}
+        run: test "$SW_RESULT" = failed

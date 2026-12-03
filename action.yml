@@ -1,0 +1,72 @@
+name: ShipWitness Verification
+description: Verify an existing checkout with the public ShipWitness npm CLI
+branding:
+  icon: shield
+  color: green
+inputs:
+  version:
+    description: Exact published ShipWitness CLI version
+    default: "0.1.0"
+  working-directory:
+    description: Relative project directory inside GITHUB_WORKSPACE
+    default: "."
+  configuration:
+    description: Alternate configuration relative to the project, supported by CLI 0.1.1+
+    default: ""
+  checks:
+    description: Comma-separated selected checks
+    default: "secrets"
+  mandatory:
+    description: Comma-separated mandatory check IDs
+    default: "secrets"
+  approve-scripts:
+    description: Explicitly authorize checked-out npm or pnpm scripts
+    default: "false"
+  allow-network:
+    description: Explicitly authorize configured network effects
+    default: "false"
+  docker:
+    description: Use a provisioned local Docker daemon and pinned image
+    default: "false"
+  docker-install:
+    description: Approve isolated npm dependency installation before executing scripts
+    default: "false"
+  continue-on-verification-failure:
+    description: Report failures without failing the job. Tool errors still fail.
+    default: "false"
+outputs:
+  status:
+    description: Verification status (passed, failed, or error)
+    value: ${{ steps.verify.outputs.status }}
+  run-id:
+    description: ShipWitness run ID when verification produced a run
+    value: ${{ steps.verify.outputs.run-id }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+    - name: Run ShipWitness
+      id: verify
+      shell: bash
+      env:
+        SW_ACTION: ${{ github.action_path }}
+        SW_VERSION: ${{ inputs.version }}
+        SW_DIRECTORY: ${{ inputs.working-directory }}
+        SW_CONFIG: ${{ inputs.configuration }}
+        SW_CHECKS: ${{ inputs.checks }}
+        SW_MANDATORY: ${{ inputs.mandatory }}
+        SW_APPROVE: ${{ inputs.approve-scripts }}
+        SW_NETWORK: ${{ inputs.allow-network }}
+        SW_DOCKER: ${{ inputs.docker }}
+        SW_DOCKER_INSTALL: ${{ inputs.docker-install }}
+        SW_CONTINUE: ${{ inputs.continue-on-verification-failure }}
+      run: node "$SW_ACTION/run.mjs"
+    - name: Upload sanitized verification evidence
+      if: always() && steps.verify.outputs.artifact-path != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: shipwitness-${{ github.job }}-${{ steps.verify.outputs.run-id }}
+        path: ${{ steps.verify.outputs.artifact-path }}
+        if-no-files-found: error
